@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>連線檢查 Network check</title>
+<style>
+body { font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; max-width: 760px; margin: 20px auto; padding: 0 14px; background: #10162e; color: #e8ecff; line-height: 1.5; }
+h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 26px; }
+.row { display: flex; gap: 10px; padding: 7px 10px; border-bottom: 1px solid #2a3360; }
+.row b { flex: 0 0 26px; } .row span { flex: 1; } .row i { color: #9aa6d8; font-style: normal; font-size: 13px; display: block; }
+button { font-size: 16px; padding: 8px 16px; border-radius: 8px; border: 0; background: #3ad0ff; color: #001; cursor: pointer; margin: 4px 6px 4px 0; }
+input { font-size: 18px; padding: 6px; width: 110px; text-transform: uppercase; }
+.box { background: #1a2350; padding: 10px 14px; border-radius: 10px; margin-top: 10px; }
+#sum { font-weight: bold; }
+</style></head><body>
+<h1>🔌 打字遊戲連線檢查</h1>
+<p>在<b>學校電腦</b>打開這一頁，等全部跑完（約 20 秒），把整頁截圖傳給 Hermes。</p>
+<div id="list"></div>
+<p id="sum"></p>
+
+<h2>兩台電腦互連測試（最準）</h2>
+<div class="box">
+  <p>第 1 台按「開房」，第 2 台輸入出現的房號按「加入」。</p>
+  <button id="host">第 1 台：開房</button> <b id="code"></b><br>
+  <input id="jc" maxlength="5" placeholder="房號"> <button id="join">第 2 台：加入</button>
+  <div id="p2p" style="margin-top:8px"></div>
+</div>
+<script src="lib/peerjs.min.js"></script>
+<script>
+const APPS = "https://script.google.com/macros/s/AKfycbyrmiNn0cHn5ptd_1pJL7eranTE30OHOa6iF7bCRiyMFpup-Xe49yH4E7ohVA8g2qiaOQ/exec";
+const ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
+const list = document.getElementById("list"), results = {};
+function row(id, name) { const d = document.createElement("div"); d.className = "row"; d.innerHTML = `<b>⏳</b><span>${name}<i></i></span>`; list.appendChild(d); return d; }
+function set(d, ok, note) { d.querySelector("b").textContent = ok === null ? "➖" : ok ? "✅" : "❌"; d.querySelector("i").textContent = note || ""; }
+const timeout = (p, ms) => Promise.race([p, new Promise((_, r) => setTimeout(() => r(new Error("逾時 timeout")), ms))]);
+async function test(id, name, fn) {
+  const d = row(id, name);
+  try { const note = await timeout(fn(), 10000); results[id] = true; set(d, true, note); }
+  catch (e) { results[id] = false; set(d, false, String(e.message || e)); }
+}
+function wsOpen(url) { return new Promise((res, rej) => { const w = new WebSocket(url); w.onopen = () => { w.close(); res("可以連"); }; w.onerror = () => rej(new Error("被擋或連不上")); }); }
+function gather(servers) {
+  return new Promise((res) => {
+    const pc = new RTCPeerConnection({ iceServers: servers }), types = new Set();
+    pc.createDataChannel("x");
+    pc.onicecandidate = (e) => { if (e.candidate) { const m = / typ (\w+)/.exec(e.candidate.candidate); if (m) types.add(m[1] + (/ tcp /i.test(e.candidate.candidate) ? "/tcp" : "")); } else { pc.close(); res(types); } };
+    pc.createOffer().then(o => pc.setLocalDescription(o));
+    setTimeout(() => { pc.close(); res(types); }, 8000);
+  });
+}
+(async () => {
+  await test("apps", "1. 遊戲伺服器（Google Apps Script，登入和成績用）", async () => { const r = await fetch(APPS + "?action=config"); if (!r.ok) throw new Error("HTTP " + r.status); return "可以連"; });
+  await test("peerhttp", "2. 開房配對服務 0.peerjs.com（HTTPS）", async () => { const r = await fetch("https://0.peerjs.com/peerjs/id?ts=" + Date.now()); if (!r.ok) throw new Error("HTTP " + r.status); return "可以連"; });
+  await test("peerws", "3. 開房配對服務 0.peerjs.com（WebSocket）", () => wsOpen(`wss://0.peerjs.com/peerjs?key=peerjs&id=fynettest${Math.random().toString(36).slice(2, 9)}&token=${Math.random().toString(36).slice(2)}`));
+  await test("ws", "4. 一般 WebSocket（其他網站）", () => wsOpen("wss://echo.websocket.org"));
+  await test("stun", "5. 點對點：找到自己的對外位址（STUN，UDP 19302）", async () => { const t = await gather(ICE); if (!t.has("srflx")) throw new Error("UDP 被擋，只拿到：" + ([...t].join(", ") || "沒有")); return [...t].join(", "); });
+  await test("host", "6. 點對點：本機網路位址（同一個網路直連用）", async () => { const t = await gather([]); if (!t.size) throw new Error("沒有"); return [...t].join(", "); });
+  await test("fb", "7. Firebase（Google 的即時資料庫，備案用）", async () => { await fetch("https://firestore.googleapis.com/", { mode: "no-cors" }); await fetch("https://firebaseio.com/", { mode: "no-cors" }).catch(() => {}); return "可以連"; });
+  await test("pjs", "8. 整套開房流程（PeerJS 在這台電腦開一間測試房）", () => new Promise((res, rej) => {
+    const p = new Peer("fynettest-" + Math.random().toString(36).slice(2, 8), { debug: 0, config: { iceServers: ICE } });
+    p.on("open", () => { p.destroy(); res("開房成功"); }); p.on("error", e => { p.destroy(); rej(new Error(e.type)); });
+  }));
+  const s = document.getElementById("sum");
+  if (!results.peerhttp || !results.peerws || !results.pjs) s.textContent = "看起來：學校擋了開房配對服務（0.peerjs.com）。";
+  else if (!results.stun) s.textContent = "看起來：配對服務可以，但 UDP 被擋，兩台電腦可能無法直連。請做下面的兩台電腦測試。";
+  else s.textContent = "這台電腦開房應該沒問題，請做下面的兩台電腦測試。";
+})();
+
+let P = null;
+const out = (t) => document.getElementById("p2p").innerHTML += t + "<br>";
+function wire(c) {
+  const t0 = Date.now();
+  c.on("open", () => { out("✅ 兩台已連上！（" + (Date.now() - t0) + " ms）"); c.send("hello"); });
+  c.on("data", d => out("收到：" + d));
+  c.on("error", e => out("❌ " + e));
+  setTimeout(() => { if (!c.open) out("❌ 15 秒還連不上：配對成功但兩台電腦之間的直連被擋（可能是 Wi-Fi 隔離或 UDP 被擋）"); }, 15000);
+}
+document.getElementById("host").onclick = () => {
+  const code = Math.random().toString(36).slice(2, 7).toUpperCase();
+  P = new Peer("fynettest-" + code, { debug: 0, config: { iceServers: ICE } });
+  P.on("open", () => { document.getElementById("code").textContent = "房號 " + code; out("等第 2 台加入…"); });
+  P.on("connection", wire); P.on("error", e => out("❌ 開房失敗：" + e.type));
+};
+document.getElementById("join").onclick = () => {
+  const code = document.getElementById("jc").value.trim().toUpperCase();
+  P = new Peer({ debug: 0, config: { iceServers: ICE } });
+  P.on("open", () => { out("連線到房間 " + code + "…"); wire(P.connect("fynettest-" + code, { reliable: true })); });
+  P.on("error", e => out("❌ " + e.type));
+};
+</script>
+</body></html>
