@@ -18,12 +18,12 @@ input { font-size: 18px; padding: 6px; width: 110px; text-transform: uppercase; 
 
 <h2>兩台電腦互連測試（最準）</h2>
 <div class="box">
-  <p>第 1 台按「開房」，第 2 台輸入出現的房號按「加入」。</p>
+  <p>第 1 台按「開房」，第 2 台輸入出現的房號按「加入」。配對大約要 5–10 秒。</p>
   <button id="host">第 1 台：開房</button> <b id="code"></b><br>
   <input id="jc" maxlength="5" placeholder="房號"> <button id="join">第 2 台：加入</button>
   <div id="p2p" style="margin-top:8px"></div>
 </div>
-<script src="lib/peerjs.min.js"></script>
+<script src="lib/fynet.js"></script>
 <script>
 const APPS = "https://script.google.com/macros/s/AKfycbyrmiNn0cHn5ptd_1pJL7eranTE30OHOa6iF7bCRiyMFpup-Xe49yH4E7ohVA8g2qiaOQ/exec";
 const ICE = [{ urls: "stun:stun.l.google.com:19302" }, { urls: "stun:stun1.l.google.com:19302" }];
@@ -54,12 +54,12 @@ function gather(servers) {
   await test("stun", "5. 點對點：找到自己的對外位址（STUN，UDP 19302）", async () => { const t = await gather(ICE); if (!t.has("srflx")) throw new Error("UDP 被擋，只拿到：" + ([...t].join(", ") || "沒有")); return [...t].join(", "); });
   await test("host", "6. 點對點：本機網路位址（同一個網路直連用）", async () => { const t = await gather([]); if (!t.size) throw new Error("沒有"); return [...t].join(", "); });
   await test("fb", "7. Firebase（Google 的即時資料庫，備案用）", async () => { await fetch("https://firestore.googleapis.com/", { mode: "no-cors" }); await fetch("https://firebaseio.com/", { mode: "no-cors" }).catch(() => {}); return "可以連"; });
-  await test("pjs", "8. 整套開房流程（PeerJS 在這台電腦開一間測試房）", () => new Promise((res, rej) => {
+  await test("pjs", "8. 新的開房方式（經過我們的 Google 伺服器，在這台電腦開一間測試房）", () => new Promise((res, rej) => {
     const p = new Peer("fynettest-" + Math.random().toString(36).slice(2, 8), { debug: 0, config: { iceServers: ICE } });
     p.on("open", () => { p.destroy(); res("開房成功"); }); p.on("error", e => { p.destroy(); rej(new Error(e.type)); });
   }));
   const s = document.getElementById("sum");
-  if (!results.peerhttp || !results.peerws || !results.pjs) s.textContent = "看起來：學校擋了開房配對服務（0.peerjs.com）。";
+  if (!results.pjs) s.textContent = "看起來：新的開房方式也連不上，請把截圖傳給 Hermes。";
   else if (!results.stun) s.textContent = "看起來：配對服務可以，但 UDP 被擋，兩台電腦可能無法直連。請做下面的兩台電腦測試。";
   else s.textContent = "這台電腦開房應該沒問題，請做下面的兩台電腦測試。";
 })();
@@ -71,7 +71,7 @@ function wire(c) {
   c.on("open", () => { out("✅ 兩台已連上！（" + (Date.now() - t0) + " ms）"); c.send("hello"); });
   c.on("data", d => out("收到：" + d));
   c.on("error", e => out("❌ " + e));
-  setTimeout(() => { if (!c.open) out("❌ 15 秒還連不上：配對成功但兩台電腦之間的直連被擋（可能是 Wi-Fi 隔離或 UDP 被擋）"); }, 15000);
+  setTimeout(() => { if (!c.open) out("❌ 40 秒還連不上"); }, 40000);
 }
 document.getElementById("host").onclick = () => {
   const code = Math.random().toString(36).slice(2, 7).toUpperCase();
@@ -83,7 +83,7 @@ document.getElementById("join").onclick = () => {
   const code = document.getElementById("jc").value.trim().toUpperCase();
   P = new Peer({ debug: 0, config: { iceServers: ICE } });
   P.on("open", () => { out("連線到房間 " + code + "…"); wire(P.connect("fynettest-" + code, { reliable: true })); });
-  P.on("error", e => out("❌ " + e.type));
+  P.on("error", e => out("❌ " + (e.type === "webrtc" ? "找到房間了，但兩台電腦之間無法直接連線（學校網路擋了電腦互連）" : e.type === "peer-unavailable" ? "找不到這個房號" : e.type)));
 };
 </script>
 </body></html>

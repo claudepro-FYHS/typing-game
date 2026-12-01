@@ -89,7 +89,10 @@ let browser;
   await h.click('#btn-multi'); await sleep(300); await h.click('#btn-mp-create'); await sleep(2500);
   const code = (await h.textContent('#mp-room-code')).trim();
   const a = await mk('dan@foonyew.edu.my', 'J101', '2', 'Dan', 'Dan'), b = await mk('eve@foonyew.edu.my', 'J102', '3', 'Eve', 'Eve');
-  for (const p of [a, b]) { await p.click('#btn-multi'); await sleep(300); await p.fill('#mp-code', code); await p.click('#btn-mp-join'); await sleep(3500); }
+  for (const p of [a, b]) { await p.click('#btn-multi'); await sleep(300); await p.fill('#mp-code', code); await p.click('#btn-mp-join'); await sleep(1000); }
+  const t0 = Date.now();
+  while (Date.now() - t0 < 40000 && (await h.evaluate(() => (NET.lobby || []).length)) < 3) await sleep(300);
+  console.log('  3 players in the lobby after', ((Date.now() - t0) / 1000 + 2).toFixed(1), 's');
   await h.click('#btn-mp-start'); await sleep(4500);
   const pids = await h.evaluate(w => eval(w).G.players.map(p => [p.nick, p.pid]), W);
   const danPid = pids.find(x => x[0] === 'Dan')[1];

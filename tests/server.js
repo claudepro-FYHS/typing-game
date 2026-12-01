@@ -1,6 +1,7 @@
 const http = require('http'), fs = require('fs'), path = require('path');
 const { makeEnv } = require('./mockgas');
 const { ctx, sheets } = makeEnv();
+const sig = require('./sigmock');
 ctx.setup();
 sheets.Settings.data.forEach(r => { if (r[0] === 'GoogleClientId') r[1] = 'cid'; if (r[0] === 'TeacherPassword') r[1] = 'pw123'; });
 const ROOT = path.join(__dirname, '..');
@@ -15,6 +16,10 @@ http.createServer((req, res) => {
       if (global.failLogins > 0 && body.includes('"login"')) { global.failLogins--; res.writeHead(500); return res.end(); }
       send(ctx.doPost({ postData: { contents: body } }));
     });
+    return;
+  }
+  if (u.pathname === '/sig') { // room signaling (apps-script/Signal.gs)
+    let body = ''; req.on('data', d => body += d); req.on('end', () => { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(sig(body)); });
     return;
   }
   if (u.pathname === '/__admin') { sheets.Admins.data.push([u.searchParams.get('email'), 'YES', '']); res.end('ok'); return; }
@@ -39,7 +44,7 @@ http.createServer((req, res) => {
   let p = u.pathname.startsWith('/__t/') ? path.join(__dirname, u.pathname.slice(5)) : path.join(ROOT, u.pathname === '/' ? 'index.html' : u.pathname);
   if (!fs.existsSync(p)) { res.writeHead(404); return res.end(); }
   let data = fs.readFileSync(p);
-  if (p.endsWith('config.js')) data = data.toString().replace(/APPS_SCRIPT_URL: "[^"]*"/, 'APPS_SCRIPT_URL: "http://localhost:8123/api"').replace('PEER_SERVER: null', 'PEER_SERVER: { host: "127.0.0.1", port: 9000, path: "/peer", secure: false }');
+  if (p.endsWith('config.js')) data = data.toString().replace(/APPS_SCRIPT_URL: "[^"]*"/, 'APPS_SCRIPT_URL: "http://localhost:8123/api"').replace('PEER_SERVER: null', 'PEER_SERVER: null, SIGNAL_URL: "http://localhost:8123/sig"');
   const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
   res.writeHead(200, { 'Content-Type': types[path.extname(p)] || 'application/octet-stream' });
   res.end(data);

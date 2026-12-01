@@ -29,14 +29,15 @@ A 3D English typing game for Foon Yew High School (Malaysia). Students sign in w
 | `js/progress.js` | Client copy of the levels/XP/badges/titles rules (for guests), SKINS, BACKGROUNDS, EVENTS (18 festivals: words, boss, decor), `activeEvent()`, `addEventBank()`. |
 | `js/scene.js` | Renderer, camera, starfield, battlefields (`setEnvironment(id, eventId)`), festival decorations, particles, music synth (`Music` plays the original march in `SONG`: one token per eighth note), hangar preview. Sound effects are `sfx()` in core.js. Music must stay original: never copy a copyrighted melody. |
 | `js/game.js` | The game engine (see below), HUD, items, specials, combo tiers, boss slow-mo, revenge words, results screen, share card, score upload. |
-| `js/net.js` | Multiplayer lobby and PeerJS (WebRTC) host/guest. |
+| `js/net.js` | Multiplayer lobby and WebRTC host/guest (PeerJS-style API). |
+| `lib/fynet.js` | Replaces PeerJS (the school network blocks the 0.peerjs.com WebSocket): `window.Peer` with the same API, rooms matched through our own Apps Script `apps-script/Signal.gs` (script cache only, 10 min), then a direct WebRTC data channel (JSON). One signaling deployment serves all three typing games; ids in `foonyew/work/typing-games/signal-deploy.json`. `fynet.js`, `Signal.gs`, `tests/sigmock.js` are identical in 钢弹, 数码怪兽 and 打字求生. Errors: unavailable-id, peer-unavailable, network, webrtc (matched but the two computers could not connect). `nettest.html` (钢弹 repo) is the school network check page. |
 | `js/pages.js` | Leaderboard, teacher dashboard, main frame loop, boot. Exposes `window.__MST` for tests. |
 | `apps-script/Code.gs` | The whole backend. The teacher pastes it into Apps Script. |
 | `tests/` | Unit tests (backend in Node) and browser tests (Playwright). See **Testing**. |
 
 **Cache busting:** GitHub Pages lets browsers cache files for 10 minutes, so `index.html` loads every script as `file.js?v=APP_VERSION`. When you change the game, put a new date in `window.APP_VERSION` **and** in every `?v=` in index.html (they must match; a unit test checks). The version is shown under *How to play*.
 
-Script order: `config.js, words.js, sentences.js, meanings.js, lib/three.min.js, models.js, lib/peerjs.min.js, js/core.js, js/calendar.js, js/progress.js, js/scene.js, js/game.js, js/net.js, js/exam.js, js/pages.js`. Everything is plain global scripts (no modules), so functions are shared through globals.
+Script order: `config.js, words.js, sentences.js, meanings.js, lib/three.min.js, models.js, lib/fynet.js, js/core.js, js/calendar.js, js/progress.js, js/scene.js, js/game.js, js/net.js, js/exam.js, js/pages.js`. Everything is plain global scripts (no modules), so functions are shared through globals.
 
 ## Game engine (js/game.js)
 

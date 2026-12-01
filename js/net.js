@@ -1,6 +1,8 @@
 "use strict";
 /* =====================================================================
- *  MULTIPLAYER NETWORKING (PeerJS / WebRTC, peer-to-peer)
+ *  MULTIPLAYER NETWORKING (WebRTC, peer-to-peer)
+ *  window.Peer comes from lib/fynet.js: rooms are matched through our own Apps Script
+ *  (apps-script/Signal.gs), because the school network blocks the PeerJS cloud service.
  *  The host's browser runs the match; up to 3 guests connect with a room code.
  * ===================================================================== */
 const PEER_PREFIX = "mstyper-fy-";
@@ -145,15 +147,15 @@ function netJoin(codeRaw) {
   if (typeof Peer === "undefined") return mpMsg("Multiplayer could not load on this network.");
   netLeave();
   NET = { role: "client", code, myPid: null, lobby: [], settings: {} };
-  mpMsg("Connecting to room " + code + "…", true);
+  mpMsg("Connecting to room " + code + "… (this can take up to 10 seconds)", true);
   renderLobby();
   const peer = NET.peer = new Peer(peerOptions());
-  NET.timer = setTimeout(() => { if (NET.peer === peer && !NET.myPid) { netLeave(); renderLobby(); mpMsg("Could not connect to room " + code + ". Check the code, or ask the host to create a new room."); } }, 15000);
+  NET.timer = setTimeout(() => { if (NET.peer === peer && !NET.myPid) { netLeave(); renderLobby(); mpMsg("Could not connect to room " + code + ". Check the code, or ask the host to create a new room."); } }, 45000); // matching goes through our server: allow time
   peer.on("error", (err) => {
     if (NET.peer !== peer) return;
     if (G.running && !G.over) return; // handled by close
     netLeave(); renderLobby();
-    mpMsg(err.type === "peer-unavailable" ? `Room ${code} was not found. Check the code.` : "Connection problem (" + err.type + "). Please try again.");
+    mpMsg(err.type === "peer-unavailable" ? `Room ${code} was not found. Check the code.` : err.type === "webrtc" ? "Found the room, but your computer could not connect to the host's computer (the network may block it). Try again, or ask your teacher." : "Connection problem (" + err.type + "). Please try again.");
   });
   peer.on("open", () => {
     const conn = NET.hostConn = peer.connect(PEER_PREFIX + code, { reliable: true, serialization: "json" });
